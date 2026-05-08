@@ -1,0 +1,45 @@
+name: "测试采购流程"
+description: "从Excel读取数据填入Web系统"
+variables:
+  excel_path:
+    type: string
+    default: "./data/test.xlsx"
+  max_count:
+    type: number
+    default: 100
+
+steps:
+  - id: open_page
+    action: browser.navigate
+    params:
+      url: "http://example.com"
+
+  - id: read_data
+    action: excel.read
+    params:
+      path: "${excel_path}"
+      sheet: "Sheet1"
+    output:
+      data: suppliers
+
+  - id: loop_rows
+    action: flow.loop
+    params:
+      items: "${suppliers}"
+      var_name: row
+    steps:
+      - id: fill_name
+        action: browser.fill
+        params:
+          locator:
+            strategy: css
+            value: "#name"
+          value: "${row.name}"
+        retry: 2
+
+  - id: check_result
+    action: flow.if
+    params:
+      condition: "${success} == true"
+    output:
+      result: check_passed
