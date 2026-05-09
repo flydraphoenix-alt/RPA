@@ -3,6 +3,7 @@ browser:
   headless: false
   screenshot_on_error: true
   screenshot_dir: "./output/screenshots/"
+  # chromium_path: "C:/custom/path/chrome.exe"  # 手动指定，留空则自动从 deps/chromium/ 查找
 
 excel:
   default_sheet: "Sheet1"

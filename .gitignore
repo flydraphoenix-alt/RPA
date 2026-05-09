@@ -6,3 +6,7 @@ output/
 dist/
 build/
 .pytest_cache/
+deps/chromium/*
+!deps/chromium/**/.gitkeep
+deps/windows/*.whl
+deps/linux/*.whl

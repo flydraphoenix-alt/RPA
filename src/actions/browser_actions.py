@@ -1,3 +1,5 @@
+import sys
+import os
 from typing import Any, Optional
 from playwright.async_api import async_playwright, Page, Browser, BrowserContext
 
@@ -19,6 +21,7 @@ class BrowserActions:
         self.config = config or {}
         self.config.setdefault("timeout", 30000)
         self.config.setdefault("headless", False)
+        self.config.setdefault("chromium_path", None)
         self._playwright = None
         self._browser: Optional[Browser] = None
         self._context: Optional[BrowserContext] = None
@@ -31,10 +34,16 @@ class BrowserActions:
         return builder(value)
 
     async def start(self) -> None:
+        from src.actions.browser_config import resolve_chromium_path
+
         self._playwright = await async_playwright().start()
-        self._browser = await self._playwright.chromium.launch(
-            headless=self.config["headless"]
-        )
+
+        launch_args: dict = {"headless": self.config["headless"]}
+        chromium_exe = resolve_chromium_path(self.config.get("chromium_path"))
+        if chromium_exe:
+            launch_args["executable_path"] = chromium_exe
+
+        self._browser = await self._playwright.chromium.launch(**launch_args)
         self._context = await self._browser.new_context()
         self._page = await self._context.new_page()
 
