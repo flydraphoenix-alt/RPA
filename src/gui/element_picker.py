@@ -1,22 +1,38 @@
+import asyncio, functools
 from PyQt5.QtWidgets import (
     QWidget, QVBoxLayout, QHBoxLayout, QPushButton,
     QLineEdit, QTreeWidget, QTreeWidgetItem, QGroupBox,
-    QFormLayout, QLabel, QTextEdit, QSplitter, QMessageBox
+    QFormLayout, QLabel, QTextEdit, QSplitter, QMessageBox, QApplication
 )
-from PyQt5.QtCore import Qt, pyqtSignal
+from PyQt5.QtCore import Qt, pyqtSignal, QTimer
 from src.locator.selector_builder import SelectorBuilder
 from src.locator.element_store import ElementStore
+from src.locator.scanner import PageScanner
+
+
+def _run_async(coro):
+    """Run an async coroutine synchronously without blocking the Qt event loop."""
+    loop = asyncio.new_event_loop()
+    try:
+        return loop.run_until_complete(coro)
+    finally:
+        loop.close()
 
 
 class ElementPicker(QWidget):
     element_selected = pyqtSignal(dict)
 
-    def __init__(self):
+    def __init__(self, browser_actions=None):
         super().__init__()
+        self._browser_actions = browser_actions
+        self._scanner = None
         self._selector_builder = SelectorBuilder()
         self._element_store = ElementStore()
         self._current_elements = []
         self._selected_element = None
+        self._page_loaded = False
+        self._highlight_timer = None
+        self._last_highlighted = None
 
         layout = QVBoxLayout(self)
 
@@ -24,6 +40,7 @@ class ElementPicker(QWidget):
         url_layout.addWidget(QLabel("URL:"))
         self.url_input = QLineEdit()
         self.url_input.setPlaceholderText("输入目标页面 URL...")
+        self.url_input.returnPressed.connect(self._on_open_page)
         url_layout.addWidget(self.url_input)
         self.open_btn = QPushButton("打开页面")
         self.open_btn.clicked.connect(self._on_open_page)
@@ -32,19 +49,30 @@ class ElementPicker(QWidget):
         self.scan_btn.clicked.connect(self._on_scan_elements)
         self.scan_btn.setEnabled(False)
         url_layout.addWidget(self.scan_btn)
+        self.close_btn = QPushButton("关闭浏览器")
+        self.close_btn.clicked.connect(self._on_close_browser)
+        self.close_btn.setEnabled(False)
+        url_layout.addWidget(self.close_btn)
         layout.addLayout(url_layout)
+
+        self.status_label = QLabel("离线模式 - 输入 URL 后点\"打开页面\"进入在线模式")
+        self.status_label.setStyleSheet("color: #999; padding: 2px;")
+        layout.addWidget(self.status_label)
 
         splitter = QSplitter(Qt.Horizontal)
 
+        # Left: element tree
         left_group = QGroupBox("页面元素")
         left_layout = QVBoxLayout(left_group)
         self.tree = QTreeWidget()
         self.tree.setHeaderLabels(["元素", "类型", "ID/Name"])
         self.tree.setAlternatingRowColors(True)
         self.tree.currentItemChanged.connect(self._on_tree_selection)
+        self.tree.setMouseTracking(True)
         left_layout.addWidget(self.tree)
         splitter.addWidget(left_group)
 
+        # Right: element details
         right_panel = QWidget()
         right_layout = QVBoxLayout(right_panel)
 
@@ -91,21 +119,90 @@ class ElementPicker(QWidget):
         self.export_yaml_btn.setEnabled(False)
         btn_layout.addWidget(self.export_yaml_btn)
         btn_layout.addStretch()
+        self.load_lib_btn = QPushButton("加载元素库")
+        self.load_lib_btn.clicked.connect(self._on_load_library)
+        btn_layout.addWidget(self.load_lib_btn)
         layout.addLayout(btn_layout)
 
-    def set_scanner(self, scanner):
-        self._scanner = scanner
-        self.scan_btn.setEnabled(True)
-
     def _on_open_page(self):
-        QMessageBox.information(self, "提示",
-            "请在流程执行中打开浏览器页面后使用扫描功能。\n"
-            "当前为离线模式：可加载元素库中的已有元素。")
+        """Open URL in Playwright browser (online mode)."""
+        url = self.url_input.text().strip()
+        if not url:
+            QMessageBox.warning(self, "提示", "请输入 URL")
+            return
+        if not url.startswith("http"):
+            url = "https://" + url
+            self.url_input.setText(url)
+
+        self.status_label.setText(f"正在打开 {url}...")
+        self.status_label.setStyleSheet("color: #DCDCAA; padding: 2px;")
+        QApplication.processEvents()
+
+        try:
+            _run_async(self._open_page_async(url))
+        except Exception as e:
+            self.status_label.setText(f"打开页面失败: {e}")
+            self.status_label.setStyleSheet("color: #F44747; padding: 2px;")
+            return
+
+        self._page_loaded = True
+        self.scan_btn.setEnabled(True)
+        self.close_btn.setEnabled(True)
+        self.status_label.setText(f"页面已打开 - {url}")
+        self.status_label.setStyleSheet("color: #4EC9B0; padding: 2px;")
+
+        # Auto-scan after page load
+        QTimer.singleShot(500, self._on_scan_elements)
+
+    async def _open_page_async(self, url):
+        if self._browser_actions is None:
+            raise RuntimeError("BrowserActions 未初始化")
+        if self._browser_actions._browser is not None:
+            await self._browser_actions.close()
+        await self._browser_actions.start()
+        await self._browser_actions.navigate(url)
+        self._scanner = PageScanner(self._browser_actions._page)
 
     def _on_scan_elements(self):
-        QMessageBox.information(self, "提示",
-            "扫描功能需在流程运行时通过 BrowserActions 触发。\n"
-            "请在执行监控中运行包含扫描步骤的流程。")
+        """Scan all interactive elements on the current page."""
+        if self._scanner is None or not self._page_loaded:
+            QMessageBox.information(self, "提示", "请先打开页面")
+            return
+
+        self.status_label.setText("正在扫描页面元素...")
+        self.status_label.setStyleSheet("color: #DCDCAA; padding: 2px;")
+        QApplication.processEvents()
+
+        try:
+            elements = _run_async(self._scanner.scan_all_elements())
+        except Exception as e:
+            self.status_label.setText(f"扫描失败: {e}")
+            self.status_label.setStyleSheet("color: #F44747; padding: 2px;")
+            return
+
+        self.display_elements(elements)
+        self.status_label.setText(f"已扫描到 {len(elements)} 个元素")
+        self.status_label.setStyleSheet("color: #4EC9B0; padding: 2px;")
+
+    def _on_close_browser(self):
+        """Close the browser session."""
+        if self._browser_actions:
+            try:
+                _run_async(self._browser_actions.close())
+            except Exception:
+                pass
+        self._scanner = None
+        self._page_loaded = False
+        self._current_elements = []
+        self.tree.clear()
+        self.scan_btn.setEnabled(False)
+        self.close_btn.setEnabled(False)
+        self.save_lib_btn.setEnabled(False)
+        self.export_yaml_btn.setEnabled(False)
+        self.status_label.setText("离线模式 - 输入 URL 后点\"打开页面\"进入在线模式")
+        self.status_label.setStyleSheet("color: #999; padding: 2px;")
+
+    # --- element display and interaction ---
 
     def display_elements(self, elements: list):
         self._current_elements = elements
@@ -115,7 +212,7 @@ class ElementPicker(QWidget):
             frame_name = elem.get("frame_name", "main")
             if frame_name not in frames:
                 frames[frame_name] = QTreeWidgetItem(
-                    self.tree, [f"iframe: {frame_name}", "", ""]
+                    self.tree, [f"iframe: {frame_name}", str(len([e for e in elements if e.get('frame_name') == frame_name])), ""]
                 )
             item = QTreeWidgetItem(frames[frame_name])
             tag = elem.get("tag", "")
@@ -125,23 +222,6 @@ class ElementPicker(QWidget):
             item.setText(1, tag)
             item.setText(2, elem_id)
             item.setData(0, Qt.UserRole, elem)
-        self.tree.expandAll()
-
-    def load_from_element_store(self, site: str = None):
-        self.tree.clear()
-        if site is None:
-            QMessageBox.information(self, "提示", "请指定站点名称以加载元素库")
-            return
-        elements = self._element_store.list_elements(site)
-        if not elements:
-            return
-        site_item = QTreeWidgetItem(self.tree, [f"站点: {site}", "", ""])
-        for page_name, elem_name, elem_data in elements:
-            item = QTreeWidgetItem(site_item)
-            item.setText(0, elem_name)
-            item.setText(1, elem_data.get("strategy", ""))
-            item.setText(2, elem_data.get("value", ""))
-            item.setData(0, Qt.UserRole, elem_data)
         self.tree.expandAll()
 
     def _on_tree_selection(self, current, previous):
@@ -158,6 +238,23 @@ class ElementPicker(QWidget):
         self._display_detail(elem)
         self.save_lib_btn.setEnabled(True)
         self.export_yaml_btn.setEnabled(True)
+
+        # Highlight element in browser (online mode only)
+        if self._page_loaded and self._scanner and elem:
+            self._highlight_in_browser(elem)
+
+    def _highlight_in_browser(self, elem: dict):
+        """Highlight element in the browser (online mode)."""
+        if self._last_highlighted:
+            try:
+                _run_async(self._scanner.remove_highlight(self._last_highlighted))
+            except Exception:
+                pass
+        try:
+            _run_async(self._scanner.highlight_element(elem, duration=3000))
+            self._last_highlighted = elem
+        except Exception:
+            pass
 
     def _display_detail(self, elem: dict):
         self.tag_label.setText(str(elem.get("tag", "-")))
@@ -217,3 +314,21 @@ class ElementPicker(QWidget):
         msg.setText("生成的 YAML 步骤:")
         msg.setDetailedText(yaml_str)
         msg.exec_()
+
+    def _on_load_library(self):
+        site = self.url_input.text() or "default"
+        self.tree.clear()
+        elements = self._element_store.list_elements(site)
+        if not elements:
+            QMessageBox.information(self, "提示", f"站点 '{site}' 无已保存元素")
+            return
+        site_item = QTreeWidgetItem(self.tree, [f"站点: {site}", "", ""])
+        for page_name, elem_name, elem_data in elements:
+            item = QTreeWidgetItem(site_item)
+            item.setText(0, elem_name)
+            item.setText(1, elem_data.get("strategy", ""))
+            item.setText(2, elem_data.get("value", ""))
+            item.setData(0, Qt.UserRole, elem_data)
+        self.tree.expandAll()
+        self.status_label.setText(f"已加载元素库: {site} ({len(elements)} 个元素)")
+        self.status_label.setStyleSheet("color: #4EC9B0; padding: 2px;")

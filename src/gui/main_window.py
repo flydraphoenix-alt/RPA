@@ -8,12 +8,23 @@ from PyQt5.QtWidgets import (
 )
 from PyQt5.QtCore import Qt
 
+from src.actions.browser_actions import BrowserActions
+from src.gui.element_picker import ElementPicker
+from src.gui.flow_editor import FlowEditor
+from src.gui.run_monitor import RunMonitor
+from src.gui.log_viewer import LogViewer
+
 
 class MainWindow(QMainWindow):
     def __init__(self):
         super().__init__()
         self.setWindowTitle("RPA 流程自动化系统")
         self.resize(1200, 800)
+
+        self._browser_actions = BrowserActions(config={
+            "headless": False,
+            "timeout": 30000,
+        })
 
         central = QWidget()
         self.setCentralWidget(central)
@@ -28,15 +39,10 @@ class MainWindow(QMainWindow):
         self.nav_list.currentRowChanged.connect(self._on_nav_changed)
         splitter.addWidget(self.nav_list)
 
-        from src.gui.element_picker import ElementPicker
-        from src.gui.flow_editor import FlowEditor
-        from src.gui.run_monitor import RunMonitor
-        from src.gui.log_viewer import LogViewer
-
         self.stack = QStackedWidget()
-        self.element_picker = ElementPicker()
+        self.element_picker = ElementPicker(browser_actions=self._browser_actions)
         self.flow_editor = FlowEditor()
-        self.run_monitor = RunMonitor()
+        self.run_monitor = RunMonitor(browser_actions=self._browser_actions)
         self.log_viewer = LogViewer()
         self.stack.addWidget(self.element_picker)
         self.stack.addWidget(self.flow_editor)

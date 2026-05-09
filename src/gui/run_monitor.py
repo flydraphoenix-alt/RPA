@@ -4,13 +4,24 @@ from PyQt5.QtWidgets import (
     QTableWidget, QTableWidgetItem, QHeaderView, QGroupBox, QMessageBox
 )
 from PyQt5.QtCore import QTimer
+from PyQt5.QtGui import QColor, QBrush
+import asyncio
+
+
+def _run_async(coro):
+    loop = asyncio.new_event_loop()
+    try:
+        return loop.run_until_complete(coro)
+    finally:
+        loop.close()
 
 
 class RunMonitor(QWidget):
-    def __init__(self):
+    def __init__(self, browser_actions=None):
         super().__init__()
         self._engine = None
         self._flow_path = None
+        self._browser_actions = browser_actions
 
         layout = QVBoxLayout(self)
 
@@ -99,6 +110,32 @@ class RunMonitor(QWidget):
         self.progress.setVisible(True)
         self.progress.setRange(0, 0)
         self._log("流程开始执行")
+        self.step_table.setRowCount(0)
+
+        from src.core.flow_engine import FlowEngine
+        from src.core.flow_parser import FlowParser
+
+        self._engine = FlowEngine(config={"headless": False, "timeout": 30000})
+        if self._browser_actions:
+            self._engine._browser_actions = self._browser_actions
+            self._engine._step_runner.browser_actions = self._browser_actions
+
+        try:
+            result = _run_async(self._engine.run_flow(self._flow_path))
+            if result.success:
+                self.status_label.setText("执行完成")
+                self._log("流程执行成功")
+            else:
+                self.status_label.setText(f"执行失败: {result.error}")
+                self._log(f"流程执行失败: {result.error}")
+        except Exception as e:
+            self.status_label.setText(f"执行异常: {e}")
+            self._log(f"执行异常: {e}")
+
+        self.start_btn.setEnabled(True)
+        self.pause_btn.setEnabled(False)
+        self.stop_btn.setEnabled(False)
+        self.progress.setVisible(False)
 
     def _on_pause(self):
         self.pause_btn.setEnabled(False)
@@ -127,7 +164,6 @@ class RunMonitor(QWidget):
         self.step_table.insertRow(row)
         self.step_table.setItem(row, 0, QTableWidgetItem(step_id))
         self.step_table.setItem(row, 1, QTableWidgetItem(action))
-        from PyQt5.QtGui import QColor, QBrush
         status_item = QTableWidgetItem(status)
         if status == "成功":
             status_item.setForeground(QBrush(QColor("#4EC9B0")))
