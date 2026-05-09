@@ -1,3 +1,7 @@
+import sys
+import os
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
+
 from PyQt5.QtWidgets import (
     QMainWindow, QWidget, QVBoxLayout, QHBoxLayout,
     QListWidget, QStackedWidget, QStatusBar, QLabel, QSplitter, QApplication
@@ -71,7 +75,6 @@ class MainWindow(QMainWindow):
 
 
 def run_gui():
-    import sys
     app = QApplication(sys.argv)
     app.setStyle("Fusion")
     window = MainWindow()
