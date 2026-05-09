@@ -1,0 +1,12 @@
+browser:
+  timeout: 30000
+  headless: false
+  screenshot_on_error: true
+  screenshot_dir: "./output/screenshots/"
+
+excel:
+  default_sheet: "Sheet1"
+
+logging:
+  level: "info"
+  log_dir: "./output/logs/"
