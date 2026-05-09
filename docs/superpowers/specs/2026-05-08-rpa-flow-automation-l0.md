@@ -333,22 +333,67 @@ rpa_project/
 
 ### Windows 部署
 ```bash
+# 1. 虚拟环境
 python -m venv .venv
 .venv\Scripts\activate
+
+# 2. 安装 Python 依赖
 pip install -r requirements.txt
-playwright install chromium
+
+# 3. 安装 Playwright 库（不需要 install chromium）
+pip install playwright
+
+# 4. 设置 Chromium（选一种）
+# 方式A: 从 Playwright 缓存复制（需要先在其他机器上下载过）
+python setup_browser.py offline
+
+# 方式B: 在线下载 Chromium 到 deps/
+python setup_browser.py install
+
+# 方式C: 手动放置（从其他机器复制 chrome-win64 到 deps/chromium/windows/）
+
+# 5. 运行
+python main.py
 ```
 
 ### 银河麒麟 V10 SP1 ARM64 部署
 ```bash
+# 1. 系统依赖
 sudo apt install python3 python3-pyqt5 python3-venv
+
+# 2. 虚拟环境
 python3 -m venv .venv
 source .venv/bin/activate
+
+# 3. 安装 Python 依赖（离线）
 pip install --no-index --find-links=deps/linux/ -r requirements.txt
-playwright install chromium
+
+# 4. 安装 Playwright
+pip install playwright
+
+# 5. 设置 Chromium（选一种）
+# 方式A: 在线下载 Linux ARM64 版本
+python setup_browser.py install
+
+# 方式B: 离线复制（从有网的 ARM64 机器，运行 playwright install chromium 后）
+python setup_browser.py offline
+
+# 方式C: 手动放置 ARM64 Chromium 到 deps/chromium/linux-arm64/
+
+# 6. 运行
+python main.py
 ```
 
+### Chromium 路径解析优先级
+
+`browser_config.py` 按以下顺序查找 Chromium：
+1. `config/config.yaml` 中显式指定的 `chromium_path`
+2. `deps/chromium/<platform>/` 目录
+3. Playwright 默认缓存目录
+4. 系统 PATH
+
 ### 离线部署
-- `/deps/windows/` 和 `/deps/linux/` 预下载 wheel 包
-- Playwright Chromium 需预下载并打包
+- `/deps/windows/` 和 `/deps/linux/` 预下载 Python wheel 包
+- `deps/chromium/windows/` 和 `deps/chromium/linux-arm64/` 预下载 Chromium
 - PyQt5 在 ARM64 上使用系统包 `python3-pyqt5`
+- 使用 `python setup_browser.py info` 查看当前平台和 Chromium 状态
