@@ -191,6 +191,12 @@ class ElementPickerWeb(QWidget):
         info_layout.addWidget(self.bookmarks_combo)
         
         bookmark_btn_layout = QHBoxLayout()
+        
+        self.add_bookmark_btn = QPushButton("➕ 添加")
+        self.add_bookmark_btn.clicked.connect(self._on_add_bookmark_quick)
+        self.add_bookmark_btn.setEnabled(False)
+        bookmark_btn_layout.addWidget(self.add_bookmark_btn)
+        
         self.use_bookmark_btn = QPushButton("使用书签")
         self.use_bookmark_btn.clicked.connect(self._on_use_bookmark)
         self.use_bookmark_btn.setEnabled(False)
@@ -330,6 +336,7 @@ class ElementPickerWeb(QWidget):
         self.copy_xpath_btn.setEnabled(False)
         self.copy_css_btn.setEnabled(False)
         self.bookmark_btn.setEnabled(False)
+        self.add_bookmark_btn.setEnabled(False)
 
     def _check_hovered_element(self):
         """检查当前悬停的元素"""
@@ -377,6 +384,11 @@ Type: {element_info.get('type') or '-'}
         # 启用复制按钮
         self.copy_xpath_btn.setEnabled(bool(xpath))
         self.copy_css_btn.setEnabled(bool(css))
+        
+        # 启用【添加】书签按钮
+        self.add_bookmark_btn.setEnabled(True)
+        # 同时启用顶部的快速添加书签按钮
+        self.bookmark_btn.setEnabled(True)
         
         # 保存当前选择的选择器
         self._current_xpath = xpath
@@ -457,6 +469,11 @@ Type: {element_info.get('type') or '-'}
         
         QMessageBox.information(self, "成功", f"书签 '{name}' 已添加")
         self._refresh_bookmarks_list()
+
+    def _on_add_bookmark_quick(self):
+        """快速书签区域的【添加】按钮 - 添加当前元素为书签"""
+        # 直接调用 _on_add_bookmark 方法
+        self._on_add_bookmark()
 
     def _on_bookmark_selected(self, index: int):
         """书签选择变化"""
