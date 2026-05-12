@@ -9,6 +9,24 @@ from typing import Optional, Callable, Any
 import asyncio
 
 
+class CustomWebEnginePage(QWebEnginePage):
+    """自定义 QWebEnginePage 用于处理导航请求"""
+    
+    def acceptNavigationRequest(self, request, navigationType):
+        """
+        处理导航请求
+        
+        Args:
+            request: 导航请求对象
+            navigationType: 导航类型
+            
+        Returns:
+            True 允许导航，False 拒绝导航
+        """
+        # 允许所有导航请求（包括同域、跨域、新窗口等）
+        return True
+
+
 class WebViewBridge(QWebEngineView):
     """
     网页视图桥接器。
@@ -31,7 +49,10 @@ class WebViewBridge(QWebEngineView):
         self._current_url = None
         self._current_title = None
         self._hover_callback = None
-        self._page = self.page()
+        
+        # 设置自定义页面来处理导航请求
+        self._page = CustomWebEnginePage(self)
+        self.setPage(self._page)
         
         # 设置页面加载完成信号
         self._page.loadFinished.connect(self._on_page_loaded)
@@ -300,38 +321,42 @@ class WebViewBridge(QWebEngineView):
     def setup_click_control(self, enabled: bool = False) -> None:
         """
         设置点击事件控制
-        使用 CSS pointer-events 来完全禁用/启用页面交互
+        使用透明覆盖层来禁用/启用页面交互
         
         Args:
             enabled: 是否启用点击（False 为选择模式，True 为浏览模式）
         """
         if enabled:
-            # 浏览模式：启用交互
+            # 浏览模式：移除覆盖层
             js_code = """
             (function() {
-                // 移除禁用样式
-                const style = document.getElementById('rpa-click-control-style');
-                if (style) {
-                    style.remove();
+                const overlay = document.getElementById('rpa-click-overlay');
+                if (overlay) {
+                    overlay.remove();
                 }
-                // 恢复指针事件
-                document.documentElement.style.pointerEvents = 'auto';
             })();
             """
         else:
-            # 选择模式：禁用交互
+            # 选择模式：添加透明覆盖层来拦截点击
             js_code = """
             (function() {
-                // 创建或更新禁用样式
-                let style = document.getElementById('rpa-click-control-style');
-                if (!style) {
-                    style = document.createElement('style');
-                    style.id = 'rpa-click-control-style';
-                    document.head.appendChild(style);
+                let overlay = document.getElementById('rpa-click-overlay');
+                if (!overlay) {
+                    overlay = document.createElement('div');
+                    overlay.id = 'rpa-click-overlay';
+                    overlay.style.cssText = `
+                        position: fixed;
+                        top: 0;
+                        left: 0;
+                        right: 0;
+                        bottom: 0;
+                        z-index: 999999;
+                        background: transparent;
+                        pointer-events: auto;
+                        cursor: default;
+                    `;
+                    document.documentElement.appendChild(overlay);
                 }
-                // 使用 !important 优先级最高，防止被覆盖
-                // * 选择器确保所有元素都被应用
-                style.textContent = '* { pointer-events: none !important; }';
             })();
             """
         
@@ -401,8 +426,11 @@ class WebViewBridge(QWebEngineView):
         """
         关闭网页视图，清理资源
         """
-        # 移除高亮
-        self.remove_highlight()
+        # 移除高亮（检查页面是否可用）
+        try:
+            self.remove_highlight()
+        except Exception:
+            pass
         
         # 清理信号连接
         try:
@@ -421,16 +449,16 @@ class WebViewBridge(QWebEngineView):
         """
         重新加载当前页面
         """
-        self.reload()
+        QWebEngineView.reload(self)
 
     def go_back(self) -> None:
         """
         返回上一页
         """
-        self.back()
+        QWebEngineView.back(self)
 
     def go_forward(self) -> None:
         """
         前进到下一页
         """
-        self.forward()
+        QWebEngineView.forward(self)
