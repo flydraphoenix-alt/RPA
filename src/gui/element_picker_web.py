@@ -254,12 +254,15 @@ class ElementPickerWeb(QWidget):
             QMessageBox.warning(self, "错误", "请输入 URL")
             return
         
+        # 修复 URL 格式（替换反斜杠为正斜杠）
+        url = url.replace("\\", "/")
+        
         if not url.startswith("http"):
             url = "https://" + url
         
         self.url_input.setText(url)
-        self._web_view.load_url(url)
         self.append_log(f"正在加载: {url}")
+        self._web_view.load_url(url)
 
     def _on_page_loaded(self):
         """页面加载完成"""

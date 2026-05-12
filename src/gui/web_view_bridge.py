@@ -4,27 +4,10 @@
 
 from PyQt5.QtWidgets import QWidget
 from PyQt5.QtWebEngineWidgets import QWebEngineView, QWebEnginePage
+from PyQt5.QtWebEngineCore import QWebEngineSettings
 from PyQt5.QtCore import pyqtSignal, QUrl
 from typing import Optional, Callable, Any
 import asyncio
-
-
-class CustomWebEnginePage(QWebEnginePage):
-    """自定义 QWebEnginePage 用于处理导航请求"""
-    
-    def acceptNavigationRequest(self, request, navigationType):
-        """
-        处理导航请求
-        
-        Args:
-            request: 导航请求对象
-            navigationType: 导航类型
-            
-        Returns:
-            True 允许导航，False 拒绝导航
-        """
-        # 允许所有导航请求（包括同域、跨域、新窗口等）
-        return True
 
 
 class WebViewBridge(QWebEngineView):
@@ -49,10 +32,12 @@ class WebViewBridge(QWebEngineView):
         self._current_url = None
         self._current_title = None
         self._hover_callback = None
+        self._page = self.page()
         
-        # 设置自定义页面来处理导航请求
-        self._page = CustomWebEnginePage(self)
-        self.setPage(self._page)
+        # 启用所有必要的特性以支持导航
+        settings = self._page.settings()
+        settings.setAttribute(QWebEngineSettings.JavascriptEnabled, True)
+        settings.setAttribute(QWebEngineSettings.LocalStorageEnabled, True)
         
         # 设置页面加载完成信号
         self._page.loadFinished.connect(self._on_page_loaded)
