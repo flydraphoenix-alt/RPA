@@ -305,29 +305,36 @@ class WebViewBridge(QWebEngineView):
         Args:
             enabled: 是否启用点击（False 为选择模式，True 为浏览模式）
         """
-        js_code = f"""
-        (function() {{
-            if ({str(enabled).lower()}) {{
-                // 启用交互：恢复 pointer-events
-                document.body.style.pointerEvents = 'auto';
-                document.documentElement.style.pointerEvents = 'auto';
-                // 移除可能存在的样式
+        if enabled:
+            # 浏览模式：启用交互
+            js_code = """
+            (function() {
+                // 移除禁用样式
                 const style = document.getElementById('rpa-click-control-style');
-                if (style) {{
+                if (style) {
                     style.remove();
-                }}
-            }} else {{
-                // 禁用交互：设置 pointer-events: none
+                }
+                // 恢复指针事件
+                document.documentElement.style.pointerEvents = 'auto';
+            })();
+            """
+        else:
+            # 选择模式：禁用交互
+            js_code = """
+            (function() {
+                // 创建或更新禁用样式
                 let style = document.getElementById('rpa-click-control-style');
-                if (!style) {{
+                if (!style) {
                     style = document.createElement('style');
                     style.id = 'rpa-click-control-style';
-                    style.textContent = 'body {{ pointer-events: none !important; }}';
                     document.head.appendChild(style);
-                }}
-            }}
-        }})();
-        """
+                }
+                // 使用 !important 优先级最高，防止被覆盖
+                // * 选择器确保所有元素都被应用
+                style.textContent = '* { pointer-events: none !important; }';
+            })();
+            """
+        
         self.page().runJavaScript(js_code)
 
     def disable_clicks(self) -> None:

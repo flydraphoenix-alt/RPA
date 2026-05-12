@@ -277,6 +277,9 @@ class ElementPickerWeb(QWidget):
         self._inspector = ElementInspector(self._web_view.page())
         self._table_locator = TableLocator(self._web_view.page())
         
+        # 注入悬停监听器（必须在使用悬停检测之前）
+        self._web_view._inject_hover_listener()
+        
         # 刷新标签列表
         self._refresh_labels_list()
         
@@ -344,11 +347,15 @@ class ElementPickerWeb(QWidget):
             return
         
         # 获取悬停元素（通过 JavaScript）
+        # 注意：callback 会被立即调用，即使结果是 undefined
         def on_hover_element(result):
-            if result and isinstance(result, dict):
+            # 调试信息
+            if result is None:
+                return  # 没有悬停元素
+            if isinstance(result, dict):
                 self._on_element_hovered(result)
         
-        self._web_view.execute_script(
+        self._web_view.page().runJavaScript(
             "window._hovered_element;",
             on_hover_element
         )
