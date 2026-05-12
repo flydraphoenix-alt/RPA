@@ -299,45 +299,32 @@ class WebViewBridge(QWebEngineView):
 
     def setup_click_control(self, enabled: bool = False) -> None:
         """
-        设置点击事件控制（一次性注入，之后通过flag控制）
+        设置点击事件控制
+        使用 CSS pointer-events 来完全禁用/启用页面交互
         
         Args:
             enabled: 是否启用点击（False 为选择模式，True 为浏览模式）
         """
         js_code = f"""
         (function() {{
-            // 初始化标志
-            if (typeof window._rpa_clicks_enabled === 'undefined') {{
-                window._rpa_clicks_enabled = {str(enabled).lower()};
-                
-                // 一次性注入全局点击拦截器
-                document.addEventListener('click', function(event) {{
-                    if (!window._rpa_clicks_enabled) {{
-                        event.preventDefault();
-                        event.stopPropagation();
-                    }}
-                }}, true);
-                
-                document.addEventListener('mousedown', function(event) {{
-                    if (!window._rpa_clicks_enabled && event.button === 0) {{
-                        event.preventDefault();
-                    }}
-                }}, true);
-                
-                document.addEventListener('mouseup', function(event) {{
-                    if (!window._rpa_clicks_enabled && event.button === 0) {{
-                        event.preventDefault();
-                    }}
-                }}, true);
-                
-                document.addEventListener('submit', function(event) {{
-                    if (!window._rpa_clicks_enabled) {{
-                        event.preventDefault();
-                    }}
-                }}, true);
+            if ({str(enabled).lower()}) {{
+                // 启用交互：恢复 pointer-events
+                document.body.style.pointerEvents = 'auto';
+                document.documentElement.style.pointerEvents = 'auto';
+                // 移除可能存在的样式
+                const style = document.getElementById('rpa-click-control-style');
+                if (style) {{
+                    style.remove();
+                }}
             }} else {{
-                // 之后只需更新标志
-                window._rpa_clicks_enabled = {str(enabled).lower()};
+                // 禁用交互：设置 pointer-events: none
+                let style = document.getElementById('rpa-click-control-style');
+                if (!style) {{
+                    style = document.createElement('style');
+                    style.id = 'rpa-click-control-style';
+                    style.textContent = 'body {{ pointer-events: none !important; }}';
+                    document.head.appendChild(style);
+                }}
             }}
         }})();
         """

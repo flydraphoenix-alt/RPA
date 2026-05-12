@@ -273,7 +273,7 @@ class ElementPickerWeb(QWidget):
         self.bookmark_btn.setEnabled(True)
         self.append_log(f"✅ 页面加载成功")
         
-        # 创建检查器
+        # 创建检查器（必须在设置悬停检测之前）
         self._inspector = ElementInspector(self._web_view.page())
         self._table_locator = TableLocator(self._web_view.page())
         
@@ -283,7 +283,7 @@ class ElementPickerWeb(QWidget):
         # 刷新书签列表
         self._refresh_bookmarks_list()
         
-        # 根据当前模式设置悬停监听和点击事件
+        # 根据当前模式设置悬停监听和点击事件（必须在创建检查器之后）
         if self._select_mode:
             self._setup_hover_detection()
             self._web_view.disable_clicks()  # 选择模式下禁用点击
