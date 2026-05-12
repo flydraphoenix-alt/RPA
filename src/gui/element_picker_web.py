@@ -59,7 +59,7 @@ class ElementPickerWeb(QWidget):
         self._current_xpath = None
         self._current_css = None
         self._auto_mode = False
-        self._select_mode = True  # 默认选择模式
+        self._select_mode = False  # 默认浏览模式
         self._hover_timer = None
         
         self.initUI()
@@ -101,6 +101,7 @@ class ElementPickerWeb(QWidget):
         # 选择/浏览模式切换
         self.mode_combo = QComboBox()
         self.mode_combo.addItems(["选择模式（可悬停）", "浏览模式（可交互）"])
+        self.mode_combo.setCurrentIndex(1)  # 默认为浏览模式（索引1）
         self.mode_combo.currentIndexChanged.connect(self._on_mode_changed)
         toolbar_layout.addWidget(self.mode_combo)
         
