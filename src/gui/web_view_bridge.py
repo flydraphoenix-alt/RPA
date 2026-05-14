@@ -4,10 +4,27 @@
 
 from PyQt5.QtWidgets import QWidget
 from PyQt5.QtWebEngineWidgets import QWebEngineView, QWebEnginePage
-from PyQt5.QtWebEngineCore import QWebEngineSettings
 from PyQt5.QtCore import pyqtSignal, QUrl
 from typing import Optional, Callable, Any
 import asyncio
+
+
+class CustomWebEnginePage(QWebEnginePage):
+    """自定义 QWebEnginePage 用于处理所有导航请求"""
+    
+    def acceptNavigationRequest(self, request, navigationType):
+        """
+        接受所有导航请求
+        
+        Args:
+            request: 导航请求对象
+            navigationType: 导航类型
+            
+        Returns:
+            True 允许导航
+        """
+        # 始终允许导航
+        return True
 
 
 class WebViewBridge(QWebEngineView):
@@ -32,12 +49,15 @@ class WebViewBridge(QWebEngineView):
         self._current_url = None
         self._current_title = None
         self._hover_callback = None
-        self._page = self.page()
+        
+        # 使用自定义页面来处理所有导航请求
+        self._page = CustomWebEnginePage(self)
+        self.setPage(self._page)
         
         # 启用所有必要的特性以支持导航
         settings = self._page.settings()
-        settings.setAttribute(QWebEngineSettings.JavascriptEnabled, True)
-        settings.setAttribute(QWebEngineSettings.LocalStorageEnabled, True)
+        settings.setAttribute(settings.JavascriptEnabled, True)
+        settings.setAttribute(settings.LocalStorageEnabled, True)
         
         # 设置页面加载完成信号
         self._page.loadFinished.connect(self._on_page_loaded)
@@ -306,23 +326,32 @@ class WebViewBridge(QWebEngineView):
     def setup_click_control(self, enabled: bool = False) -> None:
         """
         设置点击事件控制
-        使用透明覆盖层来禁用/启用页面交互
+        在浏览模式下，使用 JavaScript 处理超链接点击
         
         Args:
-            enabled: 是否启用点击（False 为选择模式，True 为浏览模式）
+            enabled: 是否启用点击（True 为浏览模式，False 为选择模式）
         """
         if enabled:
-            # 浏览模式：移除覆盖层
+            # 浏览模式：移除覆盖层，启用链接点击
             js_code = """
             (function() {
+                // 移除覆盖层
                 const overlay = document.getElementById('rpa-click-overlay');
                 if (overlay) {
                     overlay.remove();
                 }
+                
+                // 启用所有链接导航
+                document.querySelectorAll('a').forEach(function(link) {
+                    if (!link._rpa_enabled) {
+                        link._rpa_enabled = true;
+                        link.style.pointerEvents = 'auto';
+                    }
+                });
             })();
             """
         else:
-            # 选择模式：添加透明覆盖层来拦截点击
+            # 选择模式：添加覆盖层阻止点击
             js_code = """
             (function() {
                 let overlay = document.getElementById('rpa-click-overlay');
