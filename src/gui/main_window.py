@@ -6,11 +6,21 @@ from PyQt5.QtWidgets import (
     QMainWindow, QWidget, QVBoxLayout, QHBoxLayout,
     QListWidget, QStackedWidget, QStatusBar, QLabel, QSplitter, QApplication
 )
-from PyQt5.QtCore import Qt
+from PyQt5.QtCore import Qt, QCoreApplication
+
+# 尝试导入 QWebEngineProfile（不同版本的 PyQt5 位置不同）
+try:
+    from PyQt5.QtWebEngineWidgets import QWebEngineProfile
+except ImportError:
+    try:
+        from PyQt5.QtWebEngineCore import QWebEngineProfile
+    except ImportError:
+        QWebEngineProfile = None
 
 from src.actions.browser_actions import BrowserActions
 from src.gui.element_picker import ElementPicker
-from src.gui.flow_editor import FlowEditor
+from src.gui.element_picker_web import ElementPickerWeb
+from src.gui.matrix_editor import MatrixEditor
 from src.gui.run_monitor import RunMonitor
 from src.gui.log_viewer import LogViewer
 
@@ -34,17 +44,19 @@ class MainWindow(QMainWindow):
         splitter = QSplitter(Qt.Horizontal)
 
         self.nav_list = QListWidget()
-        self.nav_list.addItems(["元素拾取", "流程编辑器", "执行监控", "日志查看器"])
+        self.nav_list.addItems(["元素拾取", "网页选择器", "流程编辑器", "执行监控", "日志查看器"])
         self.nav_list.setFixedWidth(140)
         self.nav_list.currentRowChanged.connect(self._on_nav_changed)
         splitter.addWidget(self.nav_list)
 
         self.stack = QStackedWidget()
         self.element_picker = ElementPicker(browser_actions=self._browser_actions)
-        self.flow_editor = FlowEditor()
+        self.element_picker_web = ElementPickerWeb()
+        self.flow_editor = MatrixEditor()
         self.run_monitor = RunMonitor(browser_actions=self._browser_actions)
         self.log_viewer = LogViewer()
         self.stack.addWidget(self.element_picker)
+        self.stack.addWidget(self.element_picker_web)
         self.stack.addWidget(self.flow_editor)
         self.stack.addWidget(self.run_monitor)
         self.stack.addWidget(self.log_viewer)
@@ -67,22 +79,50 @@ class MainWindow(QMainWindow):
     def show_element_picker(self):
         self.nav_list.setCurrentRow(0)
 
-    def show_flow_editor(self):
+    def show_element_picker_web(self):
         self.nav_list.setCurrentRow(1)
 
-    def show_run_monitor(self):
+    def show_flow_editor(self):
         self.nav_list.setCurrentRow(2)
 
-    def show_log_viewer(self):
+    def show_run_monitor(self):
         self.nav_list.setCurrentRow(3)
+
+    def show_log_viewer(self):
+        self.nav_list.setCurrentRow(4)
 
     def set_status(self, text):
         self.status_label.setText(text)
 
+    def closeEvent(self, event):
+        self.element_picker._poll_timer.stop()
+        self.element_picker._disable_pick_mode_silent()
+        if self._browser_actions:
+            try:
+                from src.gui.element_picker import _run_async
+                _run_async(self._browser_actions.close())
+            except Exception:
+                pass
+        event.accept()
+
 
 def run_gui():
+    # 禁用 QtWebEngine 缓存以避免权限问题
+    # 在创建 QApplication 之前配置
+    os.environ['QTWEBENGINE_CHROMIUM_FLAGS'] = '--disable-gpu-shader-disk-cache'
+    
     app = QApplication(sys.argv)
-    app.setStyle("Fusion")
+    
+    # 尝试禁用缓存（如果 QWebEngineProfile 可用）
+    if QWebEngineProfile is not None:
+        try:
+            profile = QWebEngineProfile.defaultProfile()
+            profile.setCachePath("")  # 设置为空禁用缓存
+            profile.setPersistentStoragePath("")  # 禁用持久存储
+        except Exception as e:
+            # 如果出错，继续运行（这个只是为了抑制警告）
+            pass
+    
     window = MainWindow()
     window.show()
     sys.exit(app.exec_())
