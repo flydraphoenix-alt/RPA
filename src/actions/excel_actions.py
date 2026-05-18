@@ -3,9 +3,18 @@ import builtins
 import os
 import openpyxl
 from openpyxl.utils import range_boundaries
+import openpyxl.utils
 
 
 class ExcelActions:
+
+    def __init__(self):
+        self._current_path = None
+        self._current_sheet = None
+        self._current_row = 1
+        self._current_col = 1
+        self._clipboard = None
+        self._workbook = None
     def read(self, path: str, sheet: str, range: str = None,
              headers: bool = True, columns: list = None,
              **kwargs) -> list[dict]:
@@ -132,3 +141,159 @@ class ExcelActions:
             wb.save(path)
         finally:
             wb.close()
+
+    # ---- stateful Excel operations for RPA flow ----
+
+    def open(self, path: str, sheet: str = None, **kwargs) -> dict:
+        if self._workbook:
+            self.close(False)
+        self._workbook = openpyxl.load_workbook(path)
+        self._current_path = path
+        self._current_sheet = sheet or self._workbook.sheetnames[0]
+        self._current_row = 1
+        self._current_col = 1
+        return {"path": path, "sheet": self._current_sheet, "sheets": self._workbook.sheetnames}
+
+    def activate_sheet(self, name: str, **kwargs) -> dict:
+        if not self._workbook:
+            raise RuntimeError("No workbook opened. Call excel.open first.")
+        if name not in self._workbook.sheetnames:
+            raise ValueError("Sheet not found: " + name)
+        self._current_sheet = name
+        return {"sheet": name}
+
+    def _ws(self):
+        return self._workbook[self._current_sheet]
+
+    def _cell_ref(self):
+        return openpyxl.utils.get_column_letter(self._current_col) + str(self._current_row)
+
+    def select_cell(self, cell: str = None, row: int = None, column: int = None, **kwargs) -> dict:
+        if cell:
+            m = __import__("re").match(r"([A-Z]+)(\d+)", cell.upper())
+            if m:
+                self._current_col = openpyxl.utils.column_index_from_string(m.group(1))
+                self._current_row = int(m.group(2))
+        else:
+            if row is not None: self._current_row = int(row)
+            if column is not None: self._current_col = int(column)
+        return {"row": self._current_row, "col": self._current_col, "cell": self._cell_ref()}
+
+    def read_cell(self, **kwargs) -> dict:
+        val = self._ws().cell(row=self._current_row, column=self._current_col).value
+        return {"value": val, "cell": self._cell_ref()}
+
+    def write_cell(self, value=None, **kwargs) -> dict:
+        self._ws().cell(row=self._current_row, column=self._current_col, value=value)
+        self._auto_save()
+        return {"cell": self._cell_ref(), "value": value}
+
+    def read_row(self, **kwargs) -> dict:
+        ws = self._ws()
+        vals = [ws.cell(row=self._current_row, column=c).value for c in range(1, ws.max_column + 1)]
+        return {"row": self._current_row, "values": vals}
+
+    def read_column(self, column: str = None, **kwargs) -> dict:
+        col = openpyxl.utils.column_index_from_string(column) if column else self._current_col
+        ws = self._ws()
+        vals = [ws.cell(row=r, column=col).value for r in range(1, ws.max_row + 1)]
+        return {"column": openpyxl.utils.get_column_letter(col), "values": vals}
+
+    def write_row(self, values=None, **kwargs) -> dict:
+        ws = self._ws()
+        if values:
+            for i, val in enumerate(values):
+                ws.cell(row=self._current_row, column=self._current_col + i, value=val)
+        self._auto_save()
+        return {"row": self._current_row, "written": len(values) if values else 0}
+
+    def read_range(self, start: str, end: str = None, **kwargs) -> dict:
+        ws = self._ws()
+        if not end: end = start
+        mc, mr, xc, xr = openpyxl.utils.range_boundaries(start + ":" + end)
+        rows = [[ws.cell(row=r, column=c).value for c in range(mc, xc + 1)] for r in range(mr, xr + 1)]
+        return {"range": start + ":" + end, "rows": rows}
+
+    def write_range(self, start: str, data=None, **kwargs) -> dict:
+        ws = self._ws()
+        m = __import__("re").match(r"([A-Z]+)(\d+)", start.upper())
+        cs = openpyxl.utils.column_index_from_string(m.group(1))
+        rs = int(m.group(2))
+        if data:
+            for ri, row_data in enumerate(data):
+                items = row_data if isinstance(row_data, list) else [row_data]
+                for ci, val in enumerate(items):
+                    ws.cell(row=rs + ri, column=cs + ci, value=val)
+        self._auto_save()
+        return {"start": start, "written": len(data) if data else 0}
+
+    def move_next_row(self, **kwargs) -> dict:
+        self._current_row += 1
+        return {"row": self._current_row, "col": self._current_col, "cell": self._cell_ref()}
+
+    def move_prev_row(self, **kwargs) -> dict:
+        self._current_row = max(1, self._current_row - 1)
+        return {"row": self._current_row, "col": self._current_col, "cell": self._cell_ref()}
+
+    def move_next_col(self, **kwargs) -> dict:
+        self._current_col += 1
+        return {"row": self._current_row, "col": self._current_col, "cell": self._cell_ref()}
+
+    def move_prev_col(self, **kwargs) -> dict:
+        self._current_col = max(1, self._current_col - 1)
+        return {"row": self._current_row, "col": self._current_col, "cell": self._cell_ref()}
+
+    def copy(self, **kwargs) -> dict:
+        self._clipboard = self._ws().cell(row=self._current_row, column=self._current_col).value
+        return {"copied": self._clipboard, "from": self._cell_ref()}
+
+    def paste(self, **kwargs) -> dict:
+        if self._clipboard is not None:
+            self._ws().cell(row=self._current_row, column=self._current_col, value=self._clipboard)
+            self._auto_save()
+        return {"pasted": self._clipboard, "to": self._cell_ref()}
+
+    def delete_row(self, **kwargs) -> dict:
+        self._ws().delete_rows(self._current_row)
+        self._current_row = max(1, self._current_row - 1)
+        self._auto_save()
+        return {"row": self._current_row, "cell": self._cell_ref()}
+
+    def delete_column(self, column: str = None, **kwargs) -> dict:
+        col = openpyxl.utils.column_index_from_string(column) if column else self._current_col
+        self._ws().delete_cols(col)
+        self._current_col = max(1, self._current_col - 1)
+        self._auto_save()
+        return {"col": self._current_col, "cell": self._cell_ref()}
+
+    def get_row_count(self, **kwargs) -> dict:
+        return {"rows": self._ws().max_row}
+
+    def get_col_count(self, **kwargs) -> dict:
+        return {"columns": self._ws().max_column}
+
+    def create_sheet_stateful(self, name: str, **kwargs) -> dict:
+        self._workbook.create_sheet(title=name)
+        self._current_sheet = name
+        self._auto_save()
+        return {"sheet": name}
+
+    def save(self, path: str = None, **kwargs) -> dict:
+        p = path or self._current_path
+        self._workbook.save(p)
+        return {"saved": p}
+
+    def close(self, save: bool = True, **kwargs) -> dict:
+        if save and self._workbook and self._current_path:
+            self._workbook.save(self._current_path)
+        if self._workbook:
+            self._workbook.close()
+        self._workbook = None
+        self._current_path = None
+        self._current_sheet = None
+        self._clipboard = None
+        return {"closed": True}
+
+    def _auto_save(self):
+        if self._workbook and self._current_path:
+            self._workbook.save(self._current_path)

@@ -30,6 +30,15 @@ CONTROL_ACTIONS = [
     "check_visible", "check_hidden", "check_enabled", "check_disabled", "check_exists",
     "wait_visible", "wait_disappear",
     "navigate", "switch_frame", "accept_alert", "dismiss_alert",
+    # ---- excel operations ----
+    "excel.open", "excel.activate_sheet", "excel.select_cell",
+    "excel.read_cell", "excel.write_cell", "excel.read_row", "excel.read_column",
+    "excel.write_row", "excel.read_range", "excel.write_range",
+    "excel.move_next_row", "excel.move_prev_row",
+    "excel.move_next_col", "excel.move_prev_col",
+    "excel.copy", "excel.paste", "excel.delete_row", "excel.delete_column",
+    "excel.get_row_count", "excel.get_col_count",
+    "excel.get_sheet_names", "excel.create_sheet", "excel.save", "excel.close",
 ]
 
 CONTROL_FLOW = ["if", "else", "end", "loop", "endloop", "break", "continue"]
