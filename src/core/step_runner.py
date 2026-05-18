@@ -62,15 +62,25 @@ class StepRunner:
 
     async def _run_step(self, step: Step, context: dict) -> StepResult:
         try:
-            handler = self._get_handler(step.action)
+            action = step.action
+            # auto-prefix bare browser actions
+            if "." not in action:
+                handler = self._get_handler("browser." + action)
+                if handler is not None:
+                    action = "browser." + action
+                else:
+                    handler = self._get_handler(action)
+            else:
+                handler = self._get_handler(action)
+
             if handler is None:
                 return StepResult(success=False, error=f"Unknown action: {step.action}")
 
-            if step.action.startswith("browser."):
+            if action.startswith("browser."):
                 result = await handler(**step.params)
-            elif step.action.startswith("excel."):
+            elif action.startswith("excel."):
                 result = handler(**step.params)
-            elif step.action.startswith("system."):
+            elif action.startswith("system."):
                 result = handler(**step.params)
             else:
                 return StepResult(success=False, error=f"Unknown action prefix: {step.action}")
