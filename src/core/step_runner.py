@@ -18,6 +18,10 @@ class StepRunner:
         self._system_actions = system_actions
         self.variable_manager = variable_manager
         self._error_handler = error_handler
+        self._log_callback = None
+
+    def set_log_callback(self, callback):
+        self._log_callback = callback
 
     def _route_action(self, step: Step) -> str:
         action = step.action
@@ -43,8 +47,14 @@ class StepRunner:
 
     async def run_steps(self, steps: list, context: dict = None) -> list:
         results = []
-        for step in steps:
+        for i, step in enumerate(steps):
+            if self._log_callback:
+                self._log_callback(step.id, step.action, step.params, "执行中")
             result = await self._run_step(step, context or {})
+            if self._log_callback:
+                status = "成功" if result.success else "失败"
+                detail = result.output if result.success else result.error
+                self._log_callback(step.id, step.action, detail, status)
             results.append(result)
             if not result.success:
                 break

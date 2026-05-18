@@ -118,7 +118,10 @@ class RunMonitor(QWidget):
         self._engine = FlowEngine(config={"headless": False, "timeout": 30000})
         if self._browser_actions:
             self._engine._browser_actions = self._browser_actions
-            self._engine._step_runner.browser_actions = self._browser_actions
+            self._engine._step_runner._browser_actions = self._browser_actions
+
+        # Wire detailed step logging
+        self._engine._step_runner.set_log_callback(self._on_step_log)
 
         try:
             result = _run_async(self._engine.run_flow(self._flow_path))
@@ -176,3 +179,30 @@ class RunMonitor(QWidget):
     def _log(self, message: str):
         self.log_text.append(message)
         self.log_text.ensureCursorVisible()
+
+    def _on_step_log(self, step_id: str, action: str, detail, status: str):
+        """Callback from StepRunner for each step execution."""
+        import datetime
+        ts = datetime.datetime.now().strftime("%H:%M:%S")
+        detail_str = ""
+        if isinstance(detail, dict):
+            detail_str = ", ".join(f"{k}={v}" for k, v in list(detail.items())[:3])
+        elif detail:
+            detail_str = str(detail)[:80]
+
+        self.set_step_status(step_id, action, status, 0)
+
+        if status == "执行中":
+            self._log(f"[{ts}] ▶ {action}")
+            if step_id:
+                self._log(f"         | step={step_id}")
+        elif status == "成功":
+            icon = "✅"
+            self._log(f"[{ts}] {icon} {action} → 成功")
+            if detail_str:
+                self._log(f"         | 结果: {detail_str}")
+        elif status == "失败":
+            icon = "❌"
+            self._log(f"[{ts}] {icon} {action} → 失败")
+            if detail_str:
+                self._log(f"         | 错误: {detail_str}")

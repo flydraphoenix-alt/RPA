@@ -42,7 +42,7 @@ class FlowEngine:
         self._current_step = None
 
     async def run_flow(self, flow_path: str,
-                       variables: dict = None) -> FlowResult:
+                        variables: dict = None) -> FlowResult:
         flow = self._parser.parse_file(flow_path)
 
         if variables:
@@ -57,17 +57,27 @@ class FlowEngine:
         self._logs = []
 
         try:
+            await self._browser_actions.start()
             results = await self._step_runner.run_steps(flow.steps, context={})
             success = all(r.success for r in results)
+            error = None
+            if not success:
+                for r in results:
+                    if not r.success and r.error:
+                        error = r.error
+                        break
+                error = error or "步骤执行失败（无详细错误）"
             return FlowResult(
                 success=success,
                 variables=self._variable_manager.get_variables(),
                 logs=self._logs,
+                error=error,
             )
         except Exception as e:
             return FlowResult(success=False, error=str(e))
         finally:
             self._running = False
+            await self._browser_actions.close()
 
     async def run_flow_from_def(self, flow, variables: dict = None) -> FlowResult:
         if variables:
@@ -82,6 +92,7 @@ class FlowEngine:
         self._logs = []
 
         try:
+            await self._browser_actions.start()
             results = await self._step_runner.run_steps(flow.steps, context={})
             success = all(r.success for r in results)
             return FlowResult(
@@ -93,6 +104,7 @@ class FlowEngine:
             return FlowResult(success=False, error=str(e))
         finally:
             self._running = False
+            await self._browser_actions.close()
 
     def pause(self) -> None:
         self._paused = True
