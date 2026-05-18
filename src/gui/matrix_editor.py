@@ -16,6 +16,7 @@ from src.gui.matrix_model import (
 from src.gui.matrix_delegates import (
     RowNumberDelegate, ActionDelegate,
     SpinBoxDelegate, PageDelegate, ControlDelegate, OnErrorDelegate,
+    ConditionDelegate,
 )
 
 
@@ -82,6 +83,7 @@ class MatrixEditor(QWidget):
         self.table.setItemDelegateForColumn(COL_PAGE, PageDelegate(self))
         self.table.setItemDelegateForColumn(COL_CONTROL, ControlDelegate(self))
         self.table.setItemDelegateForColumn(COL_ACTION, ActionDelegate(self))
+        self.table.setItemDelegateForColumn(COL_CONDITION, ConditionDelegate(self))
         self.table.setItemDelegateForColumn(COL_TIMEOUT, SpinBoxDelegate(0, 300, 30, self))
         self.table.setItemDelegateForColumn(COL_RETRY, SpinBoxDelegate(0, 10, 0, self))
         self.table.setItemDelegateForColumn(COL_ON_ERROR, OnErrorDelegate(self))

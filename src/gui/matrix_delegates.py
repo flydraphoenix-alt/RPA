@@ -196,3 +196,30 @@ class ControlDelegate(ComboDelegate):
         cb.setEditable(True)
         cb.setCurrentText(current)
         return cb
+
+
+class ConditionDelegate(ComboDelegate):
+    def __init__(self, parent=None):
+        items = self._load_items()
+        super().__init__(items, editable=True, parent=parent)
+
+    @staticmethod
+    def _load_items():
+        return [
+            '"${var} == \"ok\""', '"${var} != \"\""',
+            '"${n} > 0"', '"${n} >= 1"', '"${n} < 100"', '"${n} <= 0"',
+            '"${text} contains \"keyword\""',
+            '"${text} not_contains \"error\""',
+            '"${text} starts_with \"http\""',
+            '"${text} ends_with \".xlsx\""',
+            '"${result} is_empty"', '"${list} not_empty"',
+            '"${flag} is_true"', '"${flag} is_false"',
+            '"${item} in_list [\"A\", \"B\"]"',
+            '"${phone} matches \"^1[3-9]\""',
+            '(${a} > 0) and (${b} < 100)',
+            '(${x} == "a") or (${y} == "b")',
+            "==  !=  >  <  >=  <=",
+            "contains  not_contains  starts_with  ends_with",
+            "is_empty  not_empty  is_true  is_false",
+            "in_list  matches",
+        ]
