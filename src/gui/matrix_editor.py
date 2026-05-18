@@ -73,6 +73,7 @@ class MatrixEditor(QWidget):
         self.table.verticalHeader().setVisible(True)
         self.table.setSelectionBehavior(self.table.SelectRows)
         self.table.setSelectionMode(self.table.SingleSelection)
+        self.table.setEditTriggers(self.table.DoubleClicked | self.table.EditKeyPressed | self.table.AnyKeyPressed)
         self.table.setContextMenuPolicy(Qt.CustomContextMenu)
         self.table.customContextMenuRequested.connect(self._on_context_menu)
 
@@ -96,19 +97,8 @@ class MatrixEditor(QWidget):
 
         # Init with one empty row
         self.model.add_row()
-        self._refresh_row_numbers()
 
     # --- helpers ---
-
-    def _refresh_row_numbers(self):
-        for i in range(self.model.rowCount()):
-            row = self.model.get_row(i)
-            if row:
-                self.model.setData(
-                    self.model.index(i, COL_ROWNUM),
-                    f"{'  ' * row.indent}{i + 1}",
-                    Qt.DisplayRole
-                )
 
     def current_row_index(self):
         idx = self.table.currentIndex()
@@ -121,7 +111,6 @@ class MatrixEditor(QWidget):
         self.table.setModel(self.model)
         self._current_file = None
         self.model.add_row()
-        self._refresh_row_numbers()
 
     def _on_open(self):
         path, _ = QFileDialog.getOpenFileName(
@@ -165,7 +154,6 @@ class MatrixEditor(QWidget):
             self.model = MatrixFlowModel(self)
             self.table.setModel(self.model)
             yaml_to_matrix(path, self.model)
-            self._refresh_row_numbers()
             self.status_label.setText(f"Opened: {os.path.basename(path)}")
         except ImportError:
             QMessageBox.warning(self, "N/A", "YAML import not available yet")
@@ -176,20 +164,17 @@ class MatrixEditor(QWidget):
         ri = self.current_row_index()
         indent = self.model.get_row(ri).indent if ri >= 0 else 0
         new_row = self.model.add_row(ri, indent)
-        self._refresh_row_numbers()
         self.table.selectRow(new_row)
 
     def _on_del_row(self):
         ri = self.current_row_index()
         if ri >= 0:
             self.model.remove_row(ri)
-            self._refresh_row_numbers()
 
     def _on_indent(self, delta):
         ri = self.current_row_index()
         if ri >= 0:
             self.model.set_indent(ri, delta)
-            self._refresh_row_numbers()
 
     def _on_toggle_advanced(self, visible):
         for col in [COL_TIMEOUT, COL_RETRY, COL_ON_ERROR]:
@@ -232,14 +217,11 @@ class MatrixEditor(QWidget):
         if action == ins_above:
             indent = self.model.get_row(row).indent if row >= 0 else 0
             self.model.add_row(row - 1, indent)
-            self._refresh_row_numbers()
         elif action == ins_below:
             indent = self.model.get_row(row).indent if row >= 0 else 0
             self.model.add_row(row, indent)
-            self._refresh_row_numbers()
         elif action == del_act and row >= 0:
             self.model.remove_row(row)
-            self._refresh_row_numbers()
         elif action == goto_act:
             n, ok = QInputDialog.getInt(self, "Go to", "Row:", 1, 1, self.model.rowCount())
             if ok:

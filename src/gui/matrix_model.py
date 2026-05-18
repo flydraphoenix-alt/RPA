@@ -78,6 +78,8 @@ class MatrixFlowModel(QAbstractTableModel):
         row = self._rows[index.row()]
         col = index.column()
         if role in (Qt.DisplayRole, Qt.EditRole):
+            if col == COL_ROWNUM:
+                return f"{'  ' * row.indent}{index.row() + 1}"
             return self._get_value(row, col)
         if role == Qt.TextAlignmentRole and col == COL_ROWNUM:
             return Qt.AlignCenter
