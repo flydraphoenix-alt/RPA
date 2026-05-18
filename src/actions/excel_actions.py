@@ -147,7 +147,13 @@ class ExcelActions:
     def open(self, path: str, sheet: str = None, **kwargs) -> dict:
         if self._workbook:
             self.close(False)
-        self._workbook = openpyxl.load_workbook(path)
+        if os.path.exists(path):
+            self._workbook = openpyxl.load_workbook(path)
+        else:
+            os.makedirs(os.path.dirname(path) or ".", exist_ok=True)
+            self._workbook = openpyxl.Workbook()
+            if sheet:
+                self._workbook.active.title = sheet
         self._current_path = path
         self._current_sheet = sheet or self._workbook.sheetnames[0]
         self._current_row = 1
@@ -163,6 +169,8 @@ class ExcelActions:
         return {"sheet": name}
 
     def _ws(self):
+        if self._current_sheet not in self._workbook.sheetnames:
+            self._workbook.create_sheet(title=self._current_sheet)
         return self._workbook[self._current_sheet]
 
     def _cell_ref(self):
@@ -183,7 +191,9 @@ class ExcelActions:
         val = self._ws().cell(row=self._current_row, column=self._current_col).value
         return {"value": val, "cell": self._cell_ref()}
 
-    def write_cell(self, value=None, **kwargs) -> dict:
+    def write_cell(self, value=None, cell: str = None, **kwargs) -> dict:
+        if cell:
+            self.select_cell(cell=cell)
         self._ws().cell(row=self._current_row, column=self._current_col, value=value)
         self._auto_save()
         return {"cell": self._cell_ref(), "value": value}

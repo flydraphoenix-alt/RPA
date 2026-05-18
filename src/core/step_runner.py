@@ -77,11 +77,14 @@ class StepRunner:
                 return StepResult(success=False, error=f"Unknown action: {step.action}")
 
             if action.startswith("browser."):
-                result = await handler(**step.params)
+                resolved = self._resolve_params(step.params)
+                result = await handler(**resolved)
             elif action.startswith("excel."):
-                result = handler(**step.params)
+                resolved = self._resolve_params(step.params)
+                result = handler(**resolved)
             elif action.startswith("system."):
-                result = handler(**step.params)
+                resolved = self._resolve_params(step.params)
+                result = handler(**resolved)
             else:
                 return StepResult(success=False, error=f"Unknown action prefix: {step.action}")
 
