@@ -60,8 +60,13 @@ def _rows_to_steps(rows, controls):
 
 
 def _build_step(row, controls):
+    from src.gui.matrix_model import CONTROL_FLOW
     ctrl = controls.get(row.control, {})
-    step = {"id": "step", "action": row.action}
+    action = row.action
+    # auto-prefix browser actions that don't have a module prefix
+    if action and "." not in action and action not in CONTROL_FLOW:
+        action = "browser." + action
+    step = {"id": "step", "action": action}
     params = {}
 
     if row.action.startswith("excel."):
