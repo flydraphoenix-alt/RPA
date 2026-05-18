@@ -90,8 +90,8 @@ def _build_step(row, controls):
             else:
                 params["cell"] = row.control
     else:
-        if row.page:
-            params["page"] = row.page
+        if row.page and action.endswith("navigate"):
+            params["url"] = row.page
         if row.control and ctrl:
             params["locator"] = {"strategy": "css", "value": ctrl.get("css", "")}
             params["control_name"] = row.control
@@ -177,7 +177,7 @@ def _step_to_row(step, indent):
                    params.get("column") or params.get("sheet") or
                    params.get("name") or "")
     else:
-        page = params.get("page", "")
+        page = params.get("url") or params.get("page", "")
         control = params.get("control_name", "")
 
     return MatrixRow(
