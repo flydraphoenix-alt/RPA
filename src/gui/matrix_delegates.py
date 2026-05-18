@@ -116,8 +116,20 @@ class PageDelegate(ComboDelegate):
         return items
 
     def createEditor(self, parent, option, index):
+        from src.gui.matrix_model import COL_ACTION
         current = index.data(Qt.EditRole) or ""
-        items = self._load_items()
+        action_idx = index.model().index(index.row(), COL_ACTION)
+        action = (index.model().data(action_idx, Qt.EditRole) or "").strip()
+
+        if action.startswith("excel."):
+            items = ["data/input.xlsx", "data/output.xlsx"]
+            # also include any .xlsx files from bookmarks
+            for url in self._load_items():
+                if ".xls" in url.lower():
+                    items.append(url)
+        else:
+            items = self._load_items()
+
         if current and current not in items:
             items.insert(0, current)
         cb = QComboBox(parent)
@@ -129,10 +141,12 @@ class PageDelegate(ComboDelegate):
 
 class ControlDelegate(ComboDelegate):
     def __init__(self, parent=None):
-        super().__init__(self._load_items(), editable=True, parent=parent)
+        from src.gui.matrix_model import COL_ACTION
+        self._col_action = COL_ACTION
+        super().__init__([], editable=True, parent=parent)
 
     @staticmethod
-    def _load_items():
+    def _load_browser_items():
         items = []
         path = "elements/controls.json"
         if os.path.exists(path):
@@ -144,9 +158,37 @@ class ControlDelegate(ComboDelegate):
                 pass
         return items
 
+    @staticmethod
+    def _load_excel_items(action):
+        # suggest based on action type
+        if "range" in action or "write_row" in action:
+            return ["A1:B10", "A1:A100", "A1:C1", "A1:E10", "A1:A"]
+        elif "column" in action:
+            return ["A", "B", "C", "D", "E", "F", "G", "H"]
+        elif "activate_sheet" in action or "create_sheet" in action:
+            return ["Sheet1", "Sheet2", "Sheet3"]
+        elif "open" in action:
+            return ["data/input.xlsx", "data/output.xlsx"]
+        elif "row" in action:
+            return ["1", "2", "3", "5", "10"]
+        elif "cell" in action or "copy" in action or "paste" in action:
+            return ["A1", "B1", "C1", "A2", "B2", "A3"]
+        else:
+            return ["A1", "B1", "C1", "A1:B10", "A1:A100"]
+
     def createEditor(self, parent, option, index):
         current = index.data(Qt.EditRole) or ""
-        items = self._load_items()
+        # read action column from same row
+        action_idx = index.model().index(index.row(), self._col_action)
+        action = (index.model().data(action_idx, Qt.EditRole) or "").strip()
+
+        if action.startswith("excel."):
+            parts = action.split(".", 1)
+            method = parts[1] if len(parts) > 1 else ""
+            items = self._load_excel_items(method)
+        else:
+            items = self._load_browser_items()
+
         if current and current not in items:
             items.insert(0, current)
         cb = QComboBox(parent)

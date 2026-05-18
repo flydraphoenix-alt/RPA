@@ -63,11 +63,34 @@ def _build_step(row, controls):
     ctrl = controls.get(row.control, {})
     step = {"id": "step", "action": row.action}
     params = {}
-    if row.page:
-        params["page"] = row.page
-    if row.control and ctrl:
-        params["locator"] = {"strategy": "css", "value": ctrl.get("css", "")}
-        params["control_name"] = row.control
+
+    if row.action.startswith("excel."):
+        if row.page:
+            params["path"] = row.page
+        if row.control:
+            parts = row.action.split(".", 1)
+            method = parts[1] if len(parts) > 1 else ""
+            if "range" in method:
+                params["start"] = row.control
+            elif "column" in method:
+                params["column"] = row.control
+            elif "activate_sheet" in method or "create_sheet" in method:
+                params["name"] = row.control
+            elif "row" in method and "count" not in method:
+                params["row"] = int(row.control) if row.control.isdigit() else row.control
+            elif "open" in method:
+                params["path"] = row.page
+                if row.control:
+                    params["sheet"] = row.control
+            else:
+                params["cell"] = row.control
+    else:
+        if row.page:
+            params["page"] = row.page
+        if row.control and ctrl:
+            params["locator"] = {"strategy": "css", "value": ctrl.get("css", "")}
+            params["control_name"] = row.control
+
     if row.value:
         params["value"] = row.value
     if row.condition:
@@ -141,11 +164,22 @@ def _steps_to_rows(steps, model, indent):
 
 def _step_to_row(step, indent):
     params = step.get("params", {})
+    action = step.get("action", "")
+
+    if action.startswith("excel."):
+        page = params.get("path", "")
+        control = (params.get("cell") or params.get("start") or
+                   params.get("column") or params.get("sheet") or
+                   params.get("name") or "")
+    else:
+        page = params.get("page", "")
+        control = params.get("control_name", "")
+
     return MatrixRow(
         indent=indent,
-        page=params.get("page", ""),
-        control=params.get("control_name", ""),
-        action=step.get("action", ""),
+        page=page,
+        control=control,
+        action=action,
         condition=step.get("if", "") or params.get("condition", ""),
         value=str(params.get("value", "") or step.get("loop", "")),
         timeout=params.get("timeout", 30),
