@@ -1,7 +1,8 @@
 from PyQt5.QtWidgets import (
     QWidget, QVBoxLayout, QHBoxLayout, QPushButton,
     QTextEdit, QLabel, QProgressBar, QFileDialog,
-    QTableWidget, QTableWidgetItem, QHeaderView, QGroupBox, QMessageBox
+    QTableWidget, QTableWidgetItem, QHeaderView, QGroupBox, QMessageBox,
+    QApplication
 )
 from PyQt5.QtCore import QTimer
 from PyQt5.QtGui import QColor, QBrush
@@ -77,6 +78,15 @@ class RunMonitor(QWidget):
 
         log_group = QGroupBox("日志输出")
         log_layout = QVBoxLayout(log_group)
+        log_btn_row = QHBoxLayout()
+        self.copy_log_btn = QPushButton("复制")
+        self.copy_log_btn.clicked.connect(self._on_copy_log)
+        log_btn_row.addWidget(self.copy_log_btn)
+        self.clear_log_btn = QPushButton("清除")
+        self.clear_log_btn.clicked.connect(self._on_clear_log)
+        log_btn_row.addWidget(self.clear_log_btn)
+        log_btn_row.addStretch()
+        log_layout.addLayout(log_btn_row)
         self.log_text = QTextEdit()
         self.log_text.setReadOnly(True)
         self.log_text.setMaximumHeight(150)
@@ -179,6 +189,14 @@ class RunMonitor(QWidget):
     def _log(self, message: str):
         self.log_text.append(message)
         self.log_text.ensureCursorVisible()
+
+    def _on_copy_log(self):
+        text = self.log_text.toPlainText()
+        if text:
+            QApplication.clipboard().setText(text)
+
+    def _on_clear_log(self):
+        self.log_text.clear()
 
     def _on_step_log(self, step_id: str, action: str, detail, status: str):
         """Callback from StepRunner for each step execution."""
