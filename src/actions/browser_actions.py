@@ -47,7 +47,7 @@ class BrowserActions:
         self._context = await self._browser.new_context()
         self._page = await self._context.new_page()
 
-    async def navigate(self, url: str, wait_until: str = "networkidle") -> None:
+    async def navigate(self, url: str, wait_until: str = "domcontentloaded") -> None:
         if self._page is None:
             raise RuntimeError("Browser not started. Call start() first.")
         await self._page.goto(url, wait_until=wait_until, timeout=self.config["timeout"])

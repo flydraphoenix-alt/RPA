@@ -1,5 +1,5 @@
 name: 601336行情采集
-description: 打开东方财富601336行情页，提取当前价格写入Excel
+description: 打开东方财富601336行情页，提取价格写入Excel
 variables:
   stock_price:
     type: string
@@ -9,11 +9,14 @@ steps:
     action: browser.navigate
     params:
       url: "https://quote.eastmoney.com/sh601336.html"
-      wait_until: "domcontentloaded"
   - id: step_2
     action: browser.wait
     params:
-      timeout: 5000
+      locator:
+        strategy: css
+        value: ".zxj"
+      state: "visible"
+      timeout: 15000
   - id: step_3
     action: browser.extract
     params:
